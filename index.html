@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>STARK MALL</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;overflow:hidden;background:#080b10;color:white;font-family:Outfit,Arial,sans-serif}
+
+canvas{display:block;touch-action:none}
+
+button{font:600 15px Outfit,Arial;background:#18232e;color:white;border:1px solid #ffffff44;border-radius:12px;padding:14px 20px;cursor:pointer;touch-action:none}
+
+#start{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(#29394b,#030507);z-index:10}
+
+h1{font-size:clamp(60px,16vw,150px);letter-spacing:.15em;margin:10px;background:linear-gradient(white,#8493a3,white);background-clip:text;-webkit-background-clip:text;color:transparent}
+
+#start p{letter-spacing:4px;color:#bbcbd9}
+
+#enter{background:white;color:black}
+
+#hud{position:absolute;top:20px;left:20px;pointer-events:none}
+
+#hud b{font-size:28px;letter-spacing:6px}
+
+#floor{margin-top:8px;font-size:12px}
+
+#action{display:none;position:absolute;bottom:23%;left:50%;transform:translateX(-50%);background:#101820ee;padding:18px;border-radius:16px;text-align:center}
+
+#label{font-size:20px;margin-bottom:12px}
+
+#visit{background:white;color:black;width:100%}
+
+#controls{position:absolute;bottom:30px;left:20px;display:grid;grid-template-columns:repeat(3,46px);gap:5px}
+
+#controls button{padding:12px}
+
+#reset{position:absolute;top:20px;right:20px}
+
+#error{color:#ffaaaa;max-width:90vw}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="start">
+
+<p>THE FUTURE OF SHOPPING</p>
+
+<h1>STARK</h1>
+
+<p>LUXURY VIRTUAL MALL</p>
+
+<button id="enter" disabled>LOADING...</button>
+
+<div id="error"></div>
+
+</div>
+
+<div id="hud">
+
+<b>STARK</b>
+
+<div id="floor">LEVEL 01 — RETAIL</div>
+
+</div>
+
+<button id="reset">Reset View</button>
+
+<div id="action">
+
+<div id="label"></div>
+
+<button id="visit">VISIT STORE</button>
+
+</div>
+
+<div id="controls">
+
+<span></span>
+
+<button data-key="w">▲</button>
+
+<span></span>
+
+<button data-key="a">◀</button>
+
+<button data-key="s">▼</button>
+
+<button data-key="d">▶</button>
+
+</div>
+
+<script type="module">
+
+const $=id=>document.getElementById(id);
+
+async function init(){
+
+const T=await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
+
+await Promise.race([
+
+document.fonts.load("600 100px Outfit"),
+
+new Promise(r=>setTimeout(r,2500))
+
+]);
+
+const scene=new T.Scene();
+
+scene.background=new T.Color(0x101820);
+
+const camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.1,100);
+
+camera.rotation.order="YXZ";
+
+const renderer=new T.WebGLRenderer({antialias:true});
+
+renderer.setSize(innerWidth,innerHeight);
+
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+
+renderer.toneMapping=T.ACESFilmicToneMapping;
+
+renderer.toneMappingExposure=1.3;
+
+document.body.prepend(renderer.domElement);
+
+scene.add(new T.HemisphereLight(0xffffff,0x778899,2.8));
+
+const sun=new T.DirectionalLight(0xfff4df,2);
+
+sun.position.set(4,12,8);
+
+scene.add(sun);
+
+const levels=[new T.Group(),new T.Group()];
+
+scene.add(...levels);
+
+levels[1].visible=false;
+
+const targets=[[],[]];
+
+const drops=[[],[]];
+
+const keys={};
+
+let floor=0,yaw=0,pitch=0,near=null,started=false;
+
+function mat(color,metalness=.1,roughness=.35){
+
+return new T.MeshStandardMaterial({color,metalness,roughness});
+
+}
+
+const dark=mat(0x222831);
+
+const silver=mat(0xbcc8d2,.7,.22);
+
+const marble=mat(0xe4e0d9,.2,.2);
+
+const wood=mat(0x98734e);
+
+const black=mat(0x101114);
+
+const door=mat(0x35434c,.45,.18);
+
+const glow=new T.MeshBasicMaterial({color:0xfff1dc});
+
+const glass=new T.MeshPhysicalMaterial({
+
+color:0xc0e4ef,
+
+transparent:true,
+
+opacity:.2,
+
+roughness:.1,
+
+depthWrite:false
+
+});
+
+function box(g,x,y,z,w,h,d,m){
+
+const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);
+
+o.position.set(x,y,z);
+
+g.add(o);
+
+return o;
+
+}
+
+function cyl(g,x,y,z,r,h,m,r2=r){
+
+const o=new T.Mesh(new T.CylinderGeometry(r,r2,h,32),m);
+
+o.position.set(x,y,z);
+
+g.add(o);
+
+return o;
+
+}
+
+function sphere(g,x,y,z,r,m){
+
+const o=new T.Mesh(new T.SphereGeometry(r,12,10),m);
+
+o.position.set(x,y,z);
+
+g.add(o);
+
+return o;
+
+}
+
+// PREMIUM FONT
+
+function text(g,name,x,y,z,w,h,color="white"){
+
+const c=document.createElement("canvas");
+
+c.width=2048;
+
+c.height=Math.round(2048*h/w);
+
+const ctx=c.getContext("2d");
+
+let size=c.height*.8;
+
+ctx.font=`600 ${size}px Outfit,sans-serif`;
+
+while(ctx.measureText(name).width>c.width*.9&&size>10){
+
+size-=2;
+
+ctx.font=`600 ${size}px Outfit,sans-serif`;
+
+}
+
+ctx.textAlign="center";
+
+ctx.textBaseline="middle";
+
+ctx.fillStyle=color;
+
+ctx.shadowColor="#0007";
+
+ctx.shadowBlur=5;
+
+ctx.shadowOffsetY=3;
+
+ctx.fillText(name,c.width/2,c.height/2);
+
+const tex=new T.CanvasTexture(c);
+
+tex.colorSpace=T.SRGBColorSpace;
+
+tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+
+const o=new T.Mesh(
+
+new T.PlaneGeometry(w,h),
+
+new T.MeshBasicMaterial({
+
+map:tex,transparent:true,depthWrite:false
+
+})
+
+);
+
+o.position.set(x,y,z);
+
+g.add(o);
+
+}
+
+// ANGLED ARCHITECTURAL FRAME
+
+function beam(g,x1,y1,x2,y2,z,m,width=.22){
+
+const dx=x2-x1,dy=y2-y1;
+
+const o=box(g,(x1+x2)/2,(y1+y2)/2,z,
+
+Math.hypot(dx,dy),width,.48,m);
+
+o.rotation.z=Math.atan2(dy,dx);
+
+}
+
+function frame(g,w){
+
+const p=[
+
+[-w/2,.1],
+
+[-w/2,3.8],
+
+[-w/2+.65,4.45],
+
+[w/2-.65,4.45],
+
+[w/2,3.8],
+
+[w/2,.1]
+
+];
+
+for(let i=0;i<p.length-1;i++){
+
+beam(g,...p[i],...p[i+1],.25,silver);
+
+beam(g,...p[i],...p[i+1],.51,glow,.025);
+
+}
+
+}
+
+const retail=[
+
+["ALSAIF",0x219dde,"https://alsaifgallery.com/",-1,12],
+
+["CENTREPOINT",0xe6b724,"https://www.centrepointstores.com/",-1,2],
+
+["JARIR",0xc71d32,"https://www.jarir.com/",-1,-8],
+
+["eyewa",0x1baaa8,"https://eyewa.com/",1,12],
+
+["NIKE",0x101010,"https://www.nike.sa/",1,2],
+
+["CASIO",0x263b52,"https://www.casio.com/",1,-8],
+
+["HYPERPANDA",0x14552e,"https://www.panda.sa/",0,-17]
+
+];
+
+const dining=[
+
+["ALBAIK",0xc71d28,"https://www.albaik.com/",-1,10],
+
+["McDonald's",0xb81e23,"https://www.mcdonalds.com/",-1,-4],
+
+["STEAK HOUSE",0x583923,"https://www.steakhouse.com.sa/",1,10],
+
+["SHAKE SHACK",0x234c34,"https://shakeshack.com/",1,-4],
+
+["ARCADE",0x29213e,"https://www.roblox.com/",0,-17]
+
+];
+
+// STORE DESIGN
+
+function shop(f,data){
+
+const [name,color,url,side,z]=data;
+
+const g=new T.Group();
+
+levels[f].add(g);
+
+g.position.set(side*7,0,z);
+
+g.rotation.y=-side*Math.PI/2;
+
+const w=side===0?12:f===0?9:12;
+
+const brand=mat(color);
+
+box(g,0,.025,-2.5,w,.12,5,marble);
+
+box(g,0,2.25,-5,w,4.5,.2,brand);
+
+box(g,0,4.5,-2.5,w,.15,5,dark);
+
+for(const s of [-1,1]){
+
+box(g,s*w/2,2.25,-2.5,.22,4.5,5,brand);
+
+}
+
+const header=new T.Shape();
+
+header.moveTo(-w/2,3.15);
+
+header.lineTo(w/2,3.15);
+
+header.lineTo(w/2,3.8);
+
+header.lineTo(w/2-.65,4.45);
+
+header.lineTo(-w/2+.65,4.45);
+
+header.lineTo(-w/2,3.8);
+
+header.closePath();
+
+g.add(new T.Mesh(
+
+new T.ExtrudeGeometry(header,{
+
+depth:.28,bevelEnabled:false
+
+}),brand));
+
+text(g,name,0,3.8,.32,
+
+name==="HYPERPANDA"?5.5:w*.8,
+
+name==="HYPERPANDA"?.6:.85,
+
+name==="CENTREPOINT"?"#202020":"white");
+
+frame(g,w-.15);
+
+const dw=2.2;
+
+const panel=(w-dw)/2;
+
+for(const s of [-1,1]){
+
+box(g,s*(dw/2+panel/2),1.57,0,
+
+panel,3.14,.25,f===0?brand:glass);
+
+box(g,s*dw/2,1.57,.17,.1,3.14,.15,silver);
+
+}
+
+if(f===0){
+
+box(g,0,1.55,.08,dw,3.1,.16,door);
+
+box(g,0,3.14,.18,dw+.2,.1,.16,silver);
+
+box(g,.78,1.5,.23,.065,.7,.1,silver);
+
+if(name==="ALSAIF"){
+
+box(g,0,3.1,.24,w-.6,.06,.06,mat(0xffd435));
+
+box(g,0,3.0,.24,w-.6,.05,.06,mat(0xffffff));
+
+}
+
+}else if(name==="ARCADE"){
+
+const purple=new T.MeshBasicMaterial({color:0x9754ff});
+
+const blue=new T.MeshBasicMaterial({color:0x24ccff});
+
+for(let x=-4;x<=4;x+=2){
+
+box(g,x,1.1,-4,1.3,2.2,.8,black);
+
+box(g,x,1.65,-3.55,1,.75,.07,purple);
+
+box(g,x,1,-3.42,1.1,.12,.4,silver);
+
+}
+
+box(g,0,4.25,-2,w-.5,.06,.12,blue);
+
+}else{
+
+box(g,0,.65,-4.4,w-1,1.3,.8,wood);
+
+for(const x of [-2.8,2.8]){
+
+for(const zz of [-1.2,-3]){
+
+box(g,x,.8,zz,1.4,.12,1.1,wood);
+
+cyl(g,x,.4,zz,.09,.8,black);
+
+for(const s of [-1,1]){
+
+box(g,x+s*.95,.44,zz,.6,.12,.6,brand);
+
+box(g,x+s*1.18,.8,zz,.12,.85,.6,brand);
+
+}
+
+}
+
+}
+
+}
+
+g.updateWorldMatrix(true,true);
+
+const p=g.localToWorld(new T.Vector3(0,0,1));
+
+const target={name,url,x:p.x,z:p.z};
+
+g.userData.target=target;
+
+targets[f].push(target);
+
+}
+
+// PLANTS
+
+function plant(g,x,z){
+
+cyl(g,x,.33,z,.47,.66,mat(0x555b60),.31);
+
+cyl(g,x,.66,z,.44,.06,mat(0x40362b));
+
+cyl(g,x,1.05,z,.045,.95,wood);
+
+const greens=[mat(0x174b2b),mat(0x326b37),mat(0x477e39)];
+
+for(let i=0;i<25;i++){
+
+const a=i*2.39996;
+
+const r=.18+(i%5)*.075;
+
+const leaf=sphere(g,x+Math.cos(a)*r,
+
+.95+(i%7)*.15,z+Math.sin(a)*r,.18,greens[i%3]);
+
+leaf.scale.set(.6,.65,1.8);
+
+leaf.rotation.y=a;
+
+leaf.rotation.x=.3+Math.sin(i)*.5;
+
+}
+
+}
+
+// MALL INTERIOR
+
+function mall(f){
+
+const g=levels[f];
+
+box(g,0,-.2,0,28,.4,46,marble);
+
+box(g,0,4.8,0,28,.4,46,dark);
+
+for(const s of [-1,1]){
+
+box(g,s*14,2.4,0,.4,4.8,46,dark);
+
+box(g,0,2.4,s*23,28,4.8,.4,dark);
+
+box(g,s*6.2,4.45,0,.12,.1,44,glow);
+
+}
+
+for(let z=-20;z<23;z+=4){
+
+box(g,0,4.5,z,12,.12,.3,dark);
+
+box(g,0,4.4,z,10,.05,.12,glow);
+
+}
+
+for(let z=-22;z<=22;z+=2){
+
+box(g,0,.006,z,28,.008,.018,silver);
+
+}
+
+for(let x=-14;x<=14;x+=2){
+
+box(g,x,.006,0,.018,.008,46,silver);
+
+}
+
+const stores=f===0?retail:dining;
+
+stores.forEach(s=>shop(f,s));
+
+for(const side of [-1,1]){
+
+const ranges=stores.filter(s=>s[3]===side)
+
+.map(s=>[s[4]-(f===0?4.5:6),s[4]+(f===0?4.5:6)])
+
+.sort((a,b)=>a[0]-b[0]);
+
+let last=-23;
+
+for(const [a,b] of ranges){
+
+if(a>last){
+
+box(g,side*7,2.3,(a+last)/2,.3,4.6,a-last,dark);
+
+}
+
+last=Math.max(last,b);
+
+}
+
+if(last<23){
+
+box(g,side*7,2.3,(last+23)/2,.3,4.6,23-last,dark);
+
+}
+
+}
+
+for(const x of [-10,10]){
+
+box(g,x,2.3,-17,8,4.6,.3,dark);
+
+}
+
+// FOUNTAIN
+
+cyl(g,-2,.25,0,2.1,.5,silver);
+
+cyl(g,-2,.51,0,1.9,.035,mat(0x2a94bd));
+
+cyl(g,-2,.78,0,.3,.6,silver);
+
+const water=new T.MeshBasicMaterial({color:0xb1eaff});
+
+for(let i=0;i<80;i++){
+
+drops[f].push(sphere(g,-2,.6,0,.035,water));
+
+}
+
+// ELEVATOR
+
+const lift=new T.Group();
+
+g.add(lift);
+
+box(lift,3.5,.12,-1,2.5,.24,2.5,silver);
+
+box(lift,3.5,3.5,-1,2.5,.25,2.5,silver);
+
+for(const x of [2.3,4.7]){
+
+box(lift,x,1.8,-1,.08,3.5,2.4,glass);
+
+for(const z of [-2.2,.2]){
+
+box(lift,x,1.8,z,.14,3.6,.14,silver);
+
+}
+
+}
+
+box(lift,3.5,1.8,-2.2,2.4,3.5,.08,glass);
+
+box(lift,3.5,3.25,.25,2.4,.55,.1,dark);
+
+text(lift,"ELEVATOR",3.5,3.25,.32,2.2,.45);
+
+const elevator={name:"ELEVATOR",lift:true,x:3.5,z:1.2};
+
+lift.userData.target=elevator;
+
+targets[f].push(elevator);
+
+for(const x of [-5.3,5.3]){
+
+for(const z of [-12,6,16]){
+
+plant(g,x,z);
+
+}
+
+}
+
+}
+
+mall(0);
+
+mall(1);
+
+scene.updateMatrixWorld(true);
+
+// MOVEMENT
+
+function reset(){
+
+camera.position.set(0,1.7,20);
+
+yaw=0;
+
+pitch=0;
+
+camera.rotation.set(0,0,0);
+
+}
+
+reset();
+
+function blocked(x,z){
+
+if(Math.abs(x)>6.1||z<-16||z>22)return true;
+
+if(Math.hypot(x+2,z)<2.35)return true;
+
+if(x>2&&x<5&&z>-2.5&&z<.5)return true;
+
+for(const px of [-5.3,5.3]){
+
+for(const pz of [-12,6,16]){
+
+if(Math.hypot(x-px,z-pz)<.65)return true;
+
+}
+
+}
+
+return false;
+
+}
+
+function distance(t){
+
+return Math.hypot(camera.position.x-t.x,camera.position.z-t.z);
+
+}
+
+function interact(t){
+
+if(!t||distance(t)>5)return;
+
+if(t.lift){
+
+levels[floor].visible=false;
+
+floor=1-floor;
+
+levels[floor].visible=true;
+
+camera.position.set(3.5,1.7,2);
+
+yaw=0;
+
+pitch=0;
+
+near=null;
+
+$("action").style.display="none";
+
+$("floor").textContent=floor===0?
+
+"LEVEL 01 — RETAIL":
+
+"LEVEL 02 — DINING & ARCADE";
+
+}else{
+
+window.open(t.url,"_blank","noopener,noreferrer");
+
+}
+
+}
+
+$("visit").onclick=()=>interact(near);
+
+$("reset").onclick=reset;
+
+addEventListener("keydown",e=>{
+
+const k=e.key.toLowerCase();
+
+keys[k]=true;
+
+if(k==="e"&&!e.repeat)interact(near);
+
+});
+
+addEventListener("keyup",e=>{
+
+keys[e.key.toLowerCase()]=false;
+
+});
+
+addEventListener("blur",()=>{
+
+Object.keys(keys).forEach(k=>keys[k]=false);
+
+});
+
+document.querySelectorAll("[data-key]").forEach(b=>{
+
+const k=b.dataset.key;
+
+b.onpointerdown=e=>{
+
+e.preventDefault();
+
+b.setPointerCapture(e.pointerId);
+
+keys[k]=true;
+
+};
+
+b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{
+
+keys[k]=false;
+
+};
+
+});
+
+// CLICK CORRECT STORE
+
+const ray=new T.Raycaster();
+
+let drag=null;
+
+const view=renderer.domElement;
+
+view.onpointerdown=e=>{
+
+drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};
+
+view.setPointerCapture(e.pointerId);
+
+};
+
+view.onpointermove=e=>{
+
+if(!drag)return;
+
+if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>7){
+
+drag.moved=true;
+
+}
+
+yaw-=(e.clientX-drag.x)*.004;
+
+pitch-=(e.clientY-drag.y)*.004;
+
+pitch=Math.max(-1.1,Math.min(1.1,pitch));
+
+drag.x=e.clientX;
+
+drag.y=e.clientY;
+
+};
+
+view.onpointerup=e=>{
+
+if(drag&&!drag.moved&&started){
+
+const r=view.getBoundingClientRect();
+
+ray.setFromCamera(new T.Vector2(
+
+(e.clientX-r.left)/r.width*2-1,
+
+-(e.clientY-r.top)/r.height*2+1
+
+),camera);
+
+const hits=ray.intersectObject(levels[floor],true);
+
+if(hits.length){
+
+let o=hits[0].object;
+
+while(o&&!o.userData.target)o=o.parent;
+
+if(o)interact(o.userData.target);
+
+}
+
+}
+
+drag=null;
+
+};
+
+view.onpointercancel=()=>drag=null;
+
+$("enter").disabled=false;
+
+$("enter").textContent="ENTER THE MALL";
+
+$("enter").onclick=()=>{
+
+$("start").style.display="none";
+
+started=true;
+
+};
+
+const clock=new T.Clock();
+
+function loop(){
+
+requestAnimationFrame(loop);
+
+const dt=Math.min(clock.getDelta(),.05);
+
+const time=clock.elapsedTime;
+
+camera.rotation.set(pitch,yaw,0);
+
+if(started){
+
+const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+
+const side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+
+const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*4.2*dt;
+
+const dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*4.2*dt;
+
+const p=camera.position;
+
+if(!blocked(p.x+dx,p.z))p.x+=dx;
+
+if(!blocked(p.x,p.z+dz))p.z+=dz;
+
+near=null;
+
+let best=3.5;
+
+for(const t of targets[floor]){
+
+const d=distance(t);
+
+const facing=((t.x-p.x)*-Math.sin(yaw)+(t.z-p.z)*-Math.cos(yaw))/Math.max(d,.001);
+
+if(d<best&&(facing>.45||t.lift)){
+
+best=d;
+
+near=t;
+
+}
+
+}
+
+$("action").style.display=near?"block":"none";
+
+if(near){
+
+$("label").textContent=near.name;
+
+$("visit").textContent=near.lift?
+
+(floor===0?"GO TO LEVEL 02":"GO TO LEVEL 01"):
+
+near.name==="ARCADE"?"PLAY NOW":"VISIT STORE";
+
+}
+
+}
+
+drops[floor].forEach((d,i)=>{
